@@ -19,7 +19,7 @@ describe('AdenaWalletProvider.signArbitrary', () => {
     delete (global as { window?: unknown }).window;
   });
 
-  it('forwards signer and data and maps the extension response', async () => {
+  it('forwards signer, data and purpose and maps the extension response', async () => {
     // Shape the extension answers with on approval
     const extensionResponse = {
       code: 0,
@@ -27,16 +27,26 @@ describe('AdenaWalletProvider.signArbitrary', () => {
       type: 'SIGN_ARBITRARY',
       message: '',
       data: {
-        signed: makeArbitrarySignDoc('gnoland-1', SIGNER, 'hello'),
+        signed: makeArbitrarySignDoc({
+          chainId: 'gnoland-1',
+          signer: SIGNER,
+          data: 'hello',
+          origin: 'https://gnoswap.io',
+          purpose: 'auth/SignIn',
+        }),
         signature: { pubKey: { typeUrl: '/tm.PubKeySecp256k1', value: 'AQ==' }, signature: 'AQ==' },
       },
     } as unknown as SignArbitraryResponse;
     const SignArbitrary = jest.fn().mockResolvedValue(extensionResponse);
     installAdena({ SignArbitrary });
 
-    const response = await new AdenaWalletProvider().signArbitrary({ signer: SIGNER, data: 'hello' });
+    const response = await new AdenaWalletProvider().signArbitrary({
+      signer: SIGNER,
+      data: 'hello',
+      purpose: 'auth/SignIn',
+    });
 
-    expect(SignArbitrary).toHaveBeenCalledWith({ signer: SIGNER, data: 'hello' });
+    expect(SignArbitrary).toHaveBeenCalledWith({ signer: SIGNER, data: 'hello', purpose: 'auth/SignIn' });
     expect(response).toEqual({
       code: 0,
       status: WalletResponseStatus.SUCCESS,
@@ -50,7 +60,11 @@ describe('AdenaWalletProvider.signArbitrary', () => {
     const failure = makeResponseMessage(WalletResponseFailureType.ACCOUNT_MISMATCH, {});
     installAdena({ SignArbitrary: jest.fn().mockResolvedValue(failure) });
 
-    const response = await new AdenaWalletProvider().signArbitrary({ signer: SIGNER, data: 'hello' });
+    const response = await new AdenaWalletProvider().signArbitrary({
+      signer: SIGNER,
+      data: 'hello',
+      purpose: 'auth/SignIn',
+    });
 
     expect(response.type).toBe(WalletResponseFailureType.ACCOUNT_MISMATCH);
     expect(response.status).toBe(WalletResponseStatus.FAILURE);
@@ -59,7 +73,11 @@ describe('AdenaWalletProvider.signArbitrary', () => {
   it('answers UNSUPPORTED_TYPE when the extension predates SignArbitrary', async () => {
     installAdena({});
 
-    const response = await new AdenaWalletProvider().signArbitrary({ signer: SIGNER, data: 'hello' });
+    const response = await new AdenaWalletProvider().signArbitrary({
+      signer: SIGNER,
+      data: 'hello',
+      purpose: 'auth/SignIn',
+    });
 
     expect(response.type).toBe(WalletResponseFailureType.UNSUPPORTED_TYPE);
   });

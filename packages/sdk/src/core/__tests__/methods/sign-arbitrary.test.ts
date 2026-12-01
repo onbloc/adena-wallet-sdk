@@ -7,6 +7,7 @@ import { makeArbitrarySignDoc, makeResponseMessage } from '../../utils';
 const options: SignArbitraryOptions = {
   signer: 'g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5',
   data: 'hello',
+  purpose: 'auth/SignIn',
 };
 
 describe('signArbitrary', () => {
@@ -16,7 +17,7 @@ describe('signArbitrary', () => {
 
   it('should call signArbitrary with the correct options and return the response', async () => {
     const mockResponse: SignArbitraryResponse = makeResponseMessage(WalletResponseSuccessType.SIGN_ARBITRARY_SUCCESS, {
-      signed: makeArbitrarySignDoc('gnoland-1', options.signer, options.data),
+      signed: makeArbitrarySignDoc({ ...options, chainId: 'gnoland-1', origin: 'https://gnoswap.io' }),
       signature: { pubKey: { typeUrl: '/tm.PubKeySecp256k1', value: '' }, signature: '' },
     });
     mockWalletProvider.signArbitrary.mockResolvedValue(mockResponse);

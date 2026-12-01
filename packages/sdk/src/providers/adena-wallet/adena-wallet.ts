@@ -118,7 +118,11 @@ export class AdenaWalletProvider implements WalletProvider {
       return makeResponseMessage(WalletResponseFailureType.UNSUPPORTED_TYPE);
     }
 
-    const response = await adena.SignArbitrary({ signer: options.signer, data: options.data });
+    const response = await adena.SignArbitrary({
+      signer: options.signer,
+      data: options.data,
+      purpose: options.purpose,
+    });
 
     return mapResponseByAdenaResponse(response, response.data);
   }
