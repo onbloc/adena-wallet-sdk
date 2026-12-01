@@ -1,5 +1,5 @@
 import { Any, defaultTxFee } from '@gnolang/gno-js-client';
-import { Tx, TxFee } from '@gnolang/tm2-js-client';
+import { parseSignCoin, Tx, TxFee } from '@gnolang/tm2-js-client';
 
 import { TransactionMessage } from '../types';
 import { encodeTransactionMessage } from './transaction-message.utils';
@@ -18,7 +18,20 @@ export class TransactionBuilder {
   }
 
   fee(amount: number, denom: string): TransactionBuilder {
-    this._gasFee = `${amount}${denom}`;
+    if (!Number.isSafeInteger(amount) || amount <= 0) {
+      throw new Error('Transaction fee must be a positive amount');
+    }
+    if (!/^[a-z/]/.test(denom)) {
+      throw new Error('Transaction fee must have a valid denomination');
+    }
+
+    const gasFee = `${amount}${denom}`;
+    // Fail at build time with the same coin rules tm2 enforces at signing.
+    if (parseSignCoin(gasFee).length === 0) {
+      throw new Error('Transaction fee must be a positive amount');
+    }
+
+    this._gasFee = gasFee;
     return this;
   }
 

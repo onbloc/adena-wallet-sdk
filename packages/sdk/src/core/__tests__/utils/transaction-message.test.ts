@@ -6,6 +6,7 @@ import {
   MsgRejectPackage,
   MsgRevokeAllSessions,
   MsgRevokeSession,
+  MsgRun,
 } from '@gnolang/gno-js-client';
 import { secp256k1PubKeyToAny } from '@gnolang/gno-js-client';
 
@@ -59,6 +60,7 @@ describe('transaction message encoding', () => {
         caller: CALLER,
         send: '',
         max_deposit: '',
+        max_send: '1000ugnot',
         package: { name: 'main', path: '', files: [{ name: 'main.gno', body: 'package main' }] },
       }),
     ];
@@ -66,6 +68,11 @@ describe('transaction message encoding', () => {
     for (const message of messages) {
       expect(roundTrip(message)).toEqual(message);
     }
+  });
+
+  it('encodes an omitted run send limit as an empty string', () => {
+    const value = { caller: CALLER, send: '', max_deposit: '' } as MsgRun;
+    expect(roundTrip(makeMsgRunMessage(value)).value).toMatchObject({ max_send: '' });
   });
 
   it('round-trips the package approval message types', () => {

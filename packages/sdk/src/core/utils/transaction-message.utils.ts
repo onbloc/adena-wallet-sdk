@@ -96,7 +96,7 @@ export function encodeTransactionMessage(message: TransactionMessage): Uint8Arra
     case MsgEndpoint.MSG_SEND:
       return MsgSend.encode(message.value).finish();
     case MsgEndpoint.MSG_RUN:
-      return MsgRun.encode(message.value).finish();
+      return MsgRun.encode(MsgRun.fromPartial(message.value)).finish();
     case MsgEndpoint.MSG_ENABLE_PKG:
       return MsgEnablePackage.encode(message.value).finish();
     case MsgEndpoint.MSG_REJECT_PKG:

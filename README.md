@@ -477,7 +477,13 @@ const tx = TransactionBuilder.create()
       to_address: account.data?.address || '',
       amount: '1ugnot',
     }),
-    // You can add multiple messages
+    makeMsgRunMessage({
+      caller: account.data?.address || '',
+      send: '',
+      max_deposit: '',
+      max_send: '', // Maximum coins the run may send from the caller's account.
+      package: { name: 'main', path: '', files: [{ name: 'main.gno', body: 'package main\nfunc main() {}' }] },
+    }),
   )
   .memo('memo')
   .build();

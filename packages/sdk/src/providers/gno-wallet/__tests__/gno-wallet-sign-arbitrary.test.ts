@@ -1,4 +1,4 @@
-import { Wallet } from '@gnolang/tm2-js-client';
+import { AccountDecodeError, AccountNotInitializedError, RPCRequestError, Tx, Wallet } from '@gnolang/tm2-js-client';
 
 import {
   MAX_ARBITRARY_MESSAGE_BYTES,
@@ -59,5 +59,49 @@ describe('GnoWalletProvider.signArbitrary', () => {
     const response = await new GnoWalletProvider().signArbitrary({ signer: SIGNER, data: 'hello' });
 
     expect(response.type).toBe(WalletResponseFailureType.NOT_CONNECTED);
+  });
+});
+
+describe('GnoWalletProvider transaction and account failures', () => {
+  let wallet: Wallet;
+  let provider: GnoWalletProvider;
+  const tx = Tx.create();
+  const rpcError = new RPCRequestError('request failed', -32603, 'internal error');
+
+  beforeEach(async () => {
+    wallet = await Wallet.fromMnemonic(MNEMONIC);
+    provider = new GnoWalletProvider(wallet);
+  });
+
+  it('returns a signing failure when signing rejects', async () => {
+    jest.spyOn(wallet, 'signTransaction').mockRejectedValue(new Error('transaction fee must be a positive amount'));
+    await expect(provider.signTransaction({ tx })).resolves.toMatchObject({
+      type: WalletResponseFailureType.SIGN_FAILED,
+    });
+  });
+
+  it.each([
+    ['signing', () => jest.spyOn(wallet, 'signTransaction').mockRejectedValue(new Error('invalid fee'))],
+    [
+      'submission',
+      () => {
+        jest.spyOn(wallet, 'signTransaction').mockResolvedValue(tx);
+        jest.spyOn(wallet, 'sendTransaction').mockRejectedValue(rpcError);
+      },
+    ],
+  ])('returns a transaction failure when broadcast %s rejects', async (_, arrange) => {
+    arrange();
+    await expect(provider.broadcastTransaction({ tx })).resolves.toMatchObject({
+      type: WalletResponseFailureType.TRANSACTION_FAILED,
+    });
+  });
+
+  it.each([
+    [new AccountNotInitializedError(), WalletResponseFailureType.NO_ACCOUNT],
+    [new AccountDecodeError(new Error('invalid data')), WalletResponseFailureType.UNEXPECTED_ERROR],
+    [rpcError, WalletResponseFailureType.UNEXPECTED_ERROR],
+  ])('maps account lookup error %s', async (error, type) => {
+    jest.spyOn(wallet, 'getAccountNumber').mockRejectedValue(error);
+    await expect(provider.getAccount()).resolves.toMatchObject({ type });
   });
 });
