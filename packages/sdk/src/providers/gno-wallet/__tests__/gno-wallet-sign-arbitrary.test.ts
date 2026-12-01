@@ -80,16 +80,17 @@ describe('GnoWalletProvider transaction and account failures', () => {
     });
   });
 
-  it('returns a transaction failure when broadcast signing rejects', async () => {
-    jest.spyOn(wallet, 'signTransaction').mockRejectedValue(new Error('invalid fee'));
-    await expect(provider.broadcastTransaction({ tx })).resolves.toMatchObject({
-      type: WalletResponseFailureType.TRANSACTION_FAILED,
-    });
-  });
-
-  it('returns a transaction failure when submission rejects', async () => {
-    jest.spyOn(wallet, 'signTransaction').mockResolvedValue(tx);
-    jest.spyOn(wallet, 'sendTransaction').mockRejectedValue(rpcError);
+  it.each([
+    ['signing', () => jest.spyOn(wallet, 'signTransaction').mockRejectedValue(new Error('invalid fee'))],
+    [
+      'submission',
+      () => {
+        jest.spyOn(wallet, 'signTransaction').mockResolvedValue(tx);
+        jest.spyOn(wallet, 'sendTransaction').mockRejectedValue(rpcError);
+      },
+    ],
+  ])('returns a transaction failure when broadcast %s rejects', async (_, arrange) => {
+    arrange();
     await expect(provider.broadcastTransaction({ tx })).resolves.toMatchObject({
       type: WalletResponseFailureType.TRANSACTION_FAILED,
     });

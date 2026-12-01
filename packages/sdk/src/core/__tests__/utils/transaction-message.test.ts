@@ -60,7 +60,7 @@ describe('transaction message encoding', () => {
         caller: CALLER,
         send: '',
         max_deposit: '',
-        max_send: '',
+        max_send: '1000ugnot',
         package: { name: 'main', path: '', files: [{ name: 'main.gno', body: 'package main' }] },
       }),
     ];
@@ -68,11 +68,6 @@ describe('transaction message encoding', () => {
     for (const message of messages) {
       expect(roundTrip(message)).toEqual(message);
     }
-  });
-
-  it('round-trips a run with an explicit send limit', () => {
-    const value = { caller: CALLER, send: '', max_deposit: '', max_send: '1000ugnot' };
-    expect(roundTrip(makeMsgRunMessage(value)).value).toEqual(value);
   });
 
   it('encodes an omitted run send limit as an empty string', () => {

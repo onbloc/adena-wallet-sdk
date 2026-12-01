@@ -225,14 +225,13 @@ export class GnoWalletProvider implements TM2WalletProvider {
       return makeResponseMessage(WalletResponseFailureType.NOT_CONNECTED);
     }
 
+    const transactionEndpoint =
+      options.broadcastType === BroadcastType.COMMIT
+        ? TransactionEndpoint.BROADCAST_TX_COMMIT
+        : TransactionEndpoint.BROADCAST_TX_SYNC;
+
     try {
       const signedTransaction = await this.wallet!.signTransaction(options.tx, decodeTxMessages);
-
-      const transactionEndpoint =
-        options.broadcastType === BroadcastType.COMMIT
-          ? TransactionEndpoint.BROADCAST_TX_COMMIT
-          : TransactionEndpoint.BROADCAST_TX_SYNC;
-
       const transactionResult = await this.wallet!.sendTransaction(signedTransaction, transactionEndpoint);
       return makeResponseMessage(WalletResponseSuccessType.TRANSACTION_SUCCESS, transactionResult);
     } catch (e) {
