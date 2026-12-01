@@ -18,6 +18,10 @@ export class TransactionBuilder {
   }
 
   fee(amount: number, denom: string): TransactionBuilder {
+    if (!Number.isFinite(amount) || amount <= 0) {
+      throw new Error('Transaction fee must be a positive finite amount');
+    }
+
     this._gasFee = `${amount}${denom}`;
     return this;
   }

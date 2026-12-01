@@ -2,6 +2,7 @@ import { decodeTxMessages } from '@gnolang/gno-js-client';
 import { Secp256k1 } from '@cosmjs/crypto';
 import { toBase64 } from '@cosmjs/encoding';
 import {
+  AccountNotInitializedError,
   JSONRPCProvider,
   Secp256k1PubKeyType,
   Wallet as TM2Wallet,
@@ -130,8 +131,11 @@ export class GnoWalletProvider implements TM2WalletProvider {
         },
       });
     } catch (e) {
-      console.log(e);
-      return makeResponseMessage(WalletResponseFailureType.NO_ACCOUNT);
+      return makeResponseMessage(
+        e instanceof AccountNotInitializedError
+          ? WalletResponseFailureType.NO_ACCOUNT
+          : WalletResponseFailureType.UNEXPECTED_ERROR
+      );
     }
   }
 
@@ -205,9 +209,14 @@ export class GnoWalletProvider implements TM2WalletProvider {
       return makeResponseMessage(WalletResponseFailureType.NOT_CONNECTED);
     }
 
-    const signedTransaction = await this.wallet!.signTransaction(options.tx, decodeTxMessages);
-    const encodedTransaction = encodeTransaction(signedTransaction);
-    return makeResponseMessage(WalletResponseSuccessType.SIGN_SUCCESS, { encodedTransaction });
+    try {
+      const signedTransaction = await this.wallet!.signTransaction(options.tx, decodeTxMessages);
+      const encodedTransaction = encodeTransaction(signedTransaction);
+      return makeResponseMessage(WalletResponseSuccessType.SIGN_SUCCESS, { encodedTransaction });
+    } catch (e) {
+      console.error(e);
+      return makeResponseMessage(WalletResponseFailureType.SIGN_FAILED);
+    }
   }
 
   async broadcastTransaction(options: BroadcastTransactionOptions): Promise<BroadcastTransactionResponse> {
@@ -216,15 +225,20 @@ export class GnoWalletProvider implements TM2WalletProvider {
       return makeResponseMessage(WalletResponseFailureType.NOT_CONNECTED);
     }
 
-    const signedTransaction = await this.wallet!.signTransaction(options.tx, decodeTxMessages);
+    try {
+      const signedTransaction = await this.wallet!.signTransaction(options.tx, decodeTxMessages);
 
-    const transactionEndpoint =
-      options.broadcastType === BroadcastType.COMMIT
-        ? TransactionEndpoint.BROADCAST_TX_COMMIT
-        : TransactionEndpoint.BROADCAST_TX_SYNC;
+      const transactionEndpoint =
+        options.broadcastType === BroadcastType.COMMIT
+          ? TransactionEndpoint.BROADCAST_TX_COMMIT
+          : TransactionEndpoint.BROADCAST_TX_SYNC;
 
-    const transactionResult = await this.wallet!.sendTransaction(signedTransaction, transactionEndpoint);
-    return makeResponseMessage(WalletResponseSuccessType.TRANSACTION_SUCCESS, transactionResult);
+      const transactionResult = await this.wallet!.sendTransaction(signedTransaction, transactionEndpoint);
+      return makeResponseMessage(WalletResponseSuccessType.TRANSACTION_SUCCESS, transactionResult);
+    } catch (e) {
+      console.error(e);
+      return makeResponseMessage(WalletResponseFailureType.TRANSACTION_FAILED);
+    }
   }
 
   async signArbitrary(options: SignArbitraryOptions): Promise<SignArbitraryResponse> {

@@ -10,7 +10,7 @@ __metadata:
   resolution: "@adena-wallet/sdk@workspace:packages/sdk"
   dependencies:
     "@babel/runtime": "npm:7.29.14"
-    "@bufbuild/protobuf": "npm:2.15.0"
+    "@bufbuild/protobuf": "npm:2.17.0"
     "@cosmjs/amino": "npm:0.39.0"
     "@cosmjs/crypto": "npm:0.39.0"
     "@cosmjs/encoding": "npm:0.39.0"
@@ -449,14 +449,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@bufbuild/protobuf@npm:2.15.0":
-  version: 2.15.0
-  resolution: "@bufbuild/protobuf@npm:2.15.0"
-  checksum: 10c0/098f7d942a6b2c3010f4c169df02e3be528477f0774bcfa36aa91561eddc542cba01b72a508c81a335f53bd7bd77683e47b10dc51953ce6f6adf66983c2fc185
-  languageName: node
-  linkType: hard
-
-"@bufbuild/protobuf@npm:^2.17.0":
+"@bufbuild/protobuf@npm:2.17.0, @bufbuild/protobuf@npm:^2.17.0":
   version: 2.17.0
   resolution: "@bufbuild/protobuf@npm:2.17.0"
   checksum: 10c0/29140e179408e9ed8601843f6c423658bd130e5cc2e4da470b7a305e4500054872f6f5f62884dc8a1652e85beed19bd5ba6d9482c323e773db84a6c26c183957

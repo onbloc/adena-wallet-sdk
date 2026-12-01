@@ -48,7 +48,7 @@ export function makeMsgSendMessage(value: MsgSend): MsgSendMessage {
 export function makeMsgRunMessage(value: MsgRun): MsgRunMessage {
   return {
     type: MsgEndpoint.MSG_RUN,
-    value,
+    value: MsgRun.fromPartial(value),
   };
 }
 

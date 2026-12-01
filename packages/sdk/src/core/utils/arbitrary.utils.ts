@@ -66,9 +66,8 @@ export function makeArbitrarySignDoc(chainId: string, signer: string, data: stri
 }
 
 /**
- * Serializes a sign document into the bytes that are hashed and signed: keys
- * sorted, `<`, `>` and `&` escaped as Go's JSON encoder does, then UTF-8.
- * Byte-identical to `serializeSignDoc` from `@cosmjs/amino`.
+ * Sorts keys and UTF-8 encodes the JSON for signing. Both tm2 and CosmJS
+ * escape `<`, `>` and `&`. tm2 also escapes U+2028 and U+2029.
  */
 export function getArbitrarySignBytes(doc: TxSignPayload): Uint8Array {
   return stringToUTF8(encodeCharacterSet(sortedJsonStringify(doc)));
