@@ -18,6 +18,13 @@ export class TransactionBuilder {
   }
 
   fee(amount: number, denom: string): TransactionBuilder {
+    if (!Number.isSafeInteger(amount) || amount <= 0) {
+      throw new Error('Transaction fee must be a positive amount');
+    }
+    if (!/^[a-z/]/.test(denom)) {
+      throw new Error('Transaction fee must have a valid denomination');
+    }
+
     const gasFee = `${amount}${denom}`;
     // Fail at build time with the same coin rules tm2 enforces at signing.
     if (parseSignCoin(gasFee).length === 0) {
