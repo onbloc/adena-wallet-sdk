@@ -130,6 +130,13 @@ describe('sign-data value rules', () => {
     'http://[::1]:26657',
     'http://127.0.0.1',
     'https://xn--bcher-kva.example',
+    // tm2 signdata_test.go valid vectors
+    'https://127.0.0.1:8443',
+    'https://[2001:db8::1]',
+    'com.example.game://callback',
+    'wss://gno.land',
+    'ws://localhost:8080',
+    'https://a.0xg',
   ])('accepts origin %s', (origin) => {
     expect(isValidArbitraryOrigin(origin)).toBe(true);
   });
@@ -147,6 +154,20 @@ describe('sign-data value rules', () => {
     'https://bücher.example',
     'http://[0:0:0:0:0:0:0:1]',
     'http://1.2.3',
+    // tm2 signdata_test.go invalid vectors
+    'wss://gno.land:443',
+    'ws://gno.land:80',
+    'https://gno.land:65536',
+    'https://127.1',
+    'https://0x7f000001',
+    'https://a.0x10',
+    'https://a.0x',
+    'https://[::ffff:127.0.0.1]',
+    'https://[::ffff:7f00:1]',
+    'https://[::ffff:0:0]',
+    'https://[2001:DB8::1]',
+    'https://[2001:db8:0:0:0:0:0:1]',
+    'https://[fe80::1%25en0]',
   ])('rejects origin %j', (origin) => {
     expect(isValidArbitraryOrigin(origin)).toBe(false);
   });

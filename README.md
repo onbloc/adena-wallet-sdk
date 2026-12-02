@@ -238,7 +238,7 @@ Signs arbitrary off-chain data with the connected account as a gno sign-data pro
 
 The signed document is a single `sign/MsgSignData` message with zero account number, sequence and fee. `chain_id` carries the connected network, and the message carries the `origin` of the requesting page and the `purpose`, so a proof issued for one network, one service or one use cannot be replayed at another. The origin is never a parameter: the Adena extension reads it from the browser, and `GnoWalletProvider` uses `location.origin` (it answers `INVALID_FORMAT` where there is none, e.g. outside a browser).
 
-> Note: Requires an Adena extension version that exposes `SignArbitrary`; older versions answer `UNSUPPORTED_TYPE`.
+> Note: Requires an Adena extension version that signs the gno sign-data format. Older versions, including ones that sign the legacy `{signer, data}` document, answer `UNSUPPORTED_TYPE`.
 
 **Example:**
 

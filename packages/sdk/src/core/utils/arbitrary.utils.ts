@@ -51,6 +51,9 @@ const MAX_ARBITRARY_PURPOSE_BYTES = 64;
 const INVALID_DATA_CHARACTER =
   /[\u0000-\u0009\u000B-\u001F\u007F-\u009F\u2028\u2029]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 
+// Ports a browser leaves out of an origin.
+const ORIGIN_DEFAULT_PORTS: Record<string, string> = { http: '80', https: '443', ws: '80', wss: '443' };
+
 const PURPOSE_PATTERN = /^[A-Za-z0-9._/-]+$/;
 
 /** Non-empty text with no control character but the line feed, and no U+2028/U+2029. */
@@ -104,7 +107,7 @@ export function isValidArbitraryOrigin(origin: string): boolean {
     if (!/^[1-9][0-9]{0,4}$/.test(port) || Number(port) > 65535) {
       return false;
     }
-    if ((scheme === 'http' && port === '80') || (scheme === 'https' && port === '443')) {
+    if (port === ORIGIN_DEFAULT_PORTS[scheme]) {
       return false;
     }
   }
@@ -261,12 +264,21 @@ function isIpv4(host: string): boolean {
 }
 
 // A bracketed IPv6 address in its shortest form, as `URL` serializes it.
+// ::ffff:0:0/96, which tm2 refuses. Expects the shortest form.
+function isIpv4MappedIpv6(address: string): boolean {
+  const [head, tail] = address.split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail ? tail.split(':') : [];
+  const groups = tail === undefined ? left : [...left, ...Array(8 - left.length - right.length).fill('0'), ...right];
+  return groups.slice(0, 5).every((group) => group === '0') && groups[5] === 'ffff';
+}
+
 function isIpv6(bracketed: string): boolean {
   if (!bracketed.startsWith('[') || !bracketed.endsWith(']') || !/^[0-9a-f:]+$/.test(bracketed.slice(1, -1))) {
     return false;
   }
   try {
-    return new URL(`http://${bracketed}`).hostname === bracketed;
+    return new URL(`http://${bracketed}`).hostname === bracketed && !isIpv4MappedIpv6(bracketed.slice(1, -1));
   } catch {
     return false;
   }
@@ -290,6 +302,7 @@ function isOriginHost(host: string): boolean {
     return false;
   }
 
-  // A browser reads a name whose last label is numeric as an IPv4 address.
-  return /^[0-9]+$/.test(labels[labels.length - 1]) ? isIpv4(host) : true;
+  // A browser reads a name whose last label is a number, in decimal or 0x hex,
+  // as an IPv4 address; only its dotted-decimal form is accepted.
+  return /^([0-9]+|0x[0-9a-f]*)$/.test(labels[labels.length - 1]) ? isIpv4(host) : true;
 }

@@ -81,4 +81,47 @@ describe('AdenaWalletProvider.signArbitrary', () => {
 
     expect(response.type).toBe(WalletResponseFailureType.UNSUPPORTED_TYPE);
   });
+
+  it.each([
+    [
+      'a legacy {signer, data} document',
+      {
+        chain_id: 'gnoland-1',
+        account_number: '0',
+        sequence: '0',
+        fee: { amount: [], gas: '0' },
+        msgs: [{ type: 'sign/MsgSignData', value: { signer: SIGNER, data: 'aGVsbG8=' } }],
+        memo: '',
+      },
+    ],
+    [
+      'a document for another purpose',
+      makeArbitrarySignDoc({
+        chainId: 'gnoland-1',
+        signer: SIGNER,
+        data: 'hello',
+        origin: 'https://gnoswap.io',
+        purpose: 'auth/Other',
+      }),
+    ],
+  ])('answers UNSUPPORTED_TYPE when the extension returns %s', async (_, signed) => {
+    installAdena({
+      SignArbitrary: jest.fn().mockResolvedValue({
+        code: 0,
+        status: 'success',
+        type: 'SIGN_ARBITRARY',
+        message: '',
+        data: { signed, signature: { pubKey: { typeUrl: '/tm.PubKeySecp256k1', value: 'AQ==' }, signature: 'AQ==' } },
+      }),
+    });
+
+    const response = await new AdenaWalletProvider().signArbitrary({
+      signer: SIGNER,
+      data: 'hello',
+      purpose: 'auth/SignIn',
+    });
+
+    expect(response.type).toBe(WalletResponseFailureType.UNSUPPORTED_TYPE);
+    expect(response.status).toBe(WalletResponseStatus.FAILURE);
+  });
 });
