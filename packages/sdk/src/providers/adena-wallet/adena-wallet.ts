@@ -1,4 +1,4 @@
-import { makeResponseMessage } from '../../core';
+import { makeResponseMessage, parseArbitrarySignDoc } from '../../core';
 import { WalletProvider } from '../../core/providers';
 import { AccountInfo, NetworkInfo, WalletResponseFailureType, WalletResponseSuccessType } from '../../core/types';
 import {
@@ -118,7 +118,28 @@ export class AdenaWalletProvider implements WalletProvider {
       return makeResponseMessage(WalletResponseFailureType.UNSUPPORTED_TYPE);
     }
 
-    const response = await adena.SignArbitrary({ signer: options.signer, data: options.data });
+    const response = await adena.SignArbitrary({
+      signer: options.signer,
+      data: options.data,
+      purpose: options.purpose,
+    });
+
+    // An extension that predates the sign-data format ignores `purpose` and
+    // signs the legacy {signer, data} document, which no verifier accepts.
+    if (isSuccessType(response.type)) {
+      const signed = parseArbitrarySignDoc(response.data?.signed);
+      if (
+        !signed ||
+        signed.signer !== options.signer ||
+        signed.data !== options.data ||
+        signed.purpose !== options.purpose
+      ) {
+        return {
+          ...makeResponseMessage(WalletResponseFailureType.UNSUPPORTED_TYPE),
+          message: 'This Adena version does not sign the gno sign-data format. Please update Adena.',
+        };
+      }
+    }
 
     return mapResponseByAdenaResponse(response, response.data);
   }

@@ -42,7 +42,13 @@ import {
   SwitchNetworkOptions,
   SwitchNetworkResponse,
 } from '../../core/types/methods';
-import { getArbitrarySignBytes, makeArbitrarySignDoc } from '../../core/utils/arbitrary.utils';
+import {
+  getArbitrarySignBytes,
+  isValidArbitraryData,
+  isValidArbitraryOrigin,
+  isValidArbitraryPurpose,
+  makeArbitrarySignDoc,
+} from '../../core/utils/arbitrary.utils';
 import { encodeTransaction } from '../../core/utils/encode.utils';
 import { makeResponseMessage } from '../../core/utils/message.utils';
 import { normalizeRpcUrl, validateNetworkInput } from '../../core/utils/network.utils';
@@ -246,13 +252,16 @@ export class GnoWalletProvider implements TM2WalletProvider {
       return makeResponseMessage(WalletResponseFailureType.NOT_CONNECTED);
     }
 
-    const { signer, data } = options;
+    const { signer, data, purpose } = options;
+    // The key lives in this page, so the page is the requester whose origin the proof binds.
+    const origin = globalThis.location?.origin ?? '';
     // Same limits as the Adena extension, so a dApp behaves alike on both providers
     if (
       typeof signer !== 'string' ||
-      typeof data !== 'string' ||
-      data.length === 0 ||
-      new TextEncoder().encode(data).length > MAX_ARBITRARY_MESSAGE_BYTES
+      !isValidArbitraryData(data) ||
+      new TextEncoder().encode(data).length > MAX_ARBITRARY_MESSAGE_BYTES ||
+      !isValidArbitraryPurpose(purpose) ||
+      !isValidArbitraryOrigin(origin)
     ) {
       return makeResponseMessage(WalletResponseFailureType.INVALID_FORMAT);
     }
@@ -272,7 +281,7 @@ export class GnoWalletProvider implements TM2WalletProvider {
         return makeResponseMessage(WalletResponseFailureType.NOT_INITIALIZED_NETWORK);
       }
 
-      const signed = makeArbitrarySignDoc(chainId, signer, data);
+      const signed = makeArbitrarySignDoc({ chainId, signer, data, origin, purpose });
       const walletSigner = this.wallet!.getSigner();
       const signature = await walletSigner.signData(getArbitrarySignBytes(signed));
       const publicKey = Secp256k1.compressPubkey(await walletSigner.getPublicKey());

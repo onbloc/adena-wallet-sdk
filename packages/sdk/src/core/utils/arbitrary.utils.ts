@@ -1,6 +1,6 @@
 import { encodeSecp256k1Pubkey, pubkeyToAddress } from '@cosmjs/amino';
 import { Secp256k1, Secp256k1Signature, sha256 } from '@cosmjs/crypto';
-import { fromBase64, fromBech32, toBase64, toUtf8 } from '@cosmjs/encoding';
+import { fromBase64, fromBech32 } from '@cosmjs/encoding';
 import {
   Secp256k1PubKeyType,
   TxSignPayload,
@@ -25,35 +25,130 @@ export interface ArbitrarySignDocContent {
   chainId: string;
   signer: string;
   data: string;
+  /** Service the proof is for, as `scheme://host[:port]` */
+  origin: string;
+  /** Use of the proof, as the service names it (e.g. `auth/SignIn`) */
+  purpose: string;
 }
 
 export interface VerifyArbitrarySignatureOptions {
   /** Address the proof must be issued by */
   signer?: string;
-  /** Network the proof must be bound to. Cosmos ADR-036 wallets sign with an empty chain id */
+  /** Network the proof must be bound to */
   chainId?: string;
   /** Exact message, typically including a server-issued nonce, that must have been signed */
   data?: string;
+  /** Origin of the service verifying the proof */
+  origin?: string;
+  /** Use the proof must have been made for */
+  purpose?: string;
+}
+
+const MAX_ARBITRARY_ORIGIN_BYTES = 256;
+const MAX_ARBITRARY_PURPOSE_BYTES = 64;
+
+// C0, DEL and C1 controls except the line feed, U+2028/U+2029, and unpaired surrogates.
+const INVALID_DATA_CHARACTER =
+  /[\u0000-\u0009\u000B-\u001F\u007F-\u009F\u2028\u2029]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
+// Ports a browser leaves out of an origin.
+const ORIGIN_DEFAULT_PORTS: Record<string, string> = { http: '80', https: '443', ws: '80', wss: '443' };
+
+const PURPOSE_PATTERN = /^[A-Za-z0-9._/-]+$/;
+
+/** Non-empty text with no control character but the line feed, and no U+2028/U+2029. */
+export function isValidArbitraryData(data: string): boolean {
+  return typeof data === 'string' && data.length > 0 && !INVALID_DATA_CHARACTER.test(data);
+}
+
+/** 1 to 64 ASCII letters, digits, `.`, `_`, `/` or `-`. */
+export function isValidArbitraryPurpose(purpose: string): boolean {
+  return (
+    typeof purpose === 'string' &&
+    purpose.length > 0 &&
+    purpose.length <= MAX_ARBITRARY_PURPOSE_BYTES &&
+    PURPOSE_PATTERN.test(purpose)
+  );
 }
 
 /**
- * Builds the ADR-036 document signed by `SignArbitrary`.
- *
- * Account number, sequence and gas are fixed at zero and the fee carries no
- * coins, so the document is a pure function of (chainId, signer, data). Adena
- * binds the connected network's chain id; pass `''` for the plain Cosmos form.
+ * `scheme://host[:port]` as a browser serializes `location.origin`: lowercase,
+ * punycode host or IP address, no default port, nothing after the host.
  */
-export function makeArbitrarySignDoc(chainId: string, signer: string, data: string): TxSignPayload {
+export function isValidArbitraryOrigin(origin: string): boolean {
+  if (
+    typeof origin !== 'string' ||
+    origin.length === 0 ||
+    new TextEncoder().encode(origin).length > MAX_ARBITRARY_ORIGIN_BYTES
+  ) {
+    return false;
+  }
+
+  const separator = origin.indexOf('://');
+  if (separator < 0 || !/^[a-z][a-z0-9+.-]*$/.test(origin.slice(0, separator))) {
+    return false;
+  }
+  const scheme = origin.slice(0, separator);
+  const hostport = origin.slice(separator + 3);
+
+  let host = hostport;
+  let port: string | null = null;
+  const colon = hostport.lastIndexOf(':');
+  if (colon > hostport.lastIndexOf(']')) {
+    host = hostport.slice(0, colon);
+    port = hostport.slice(colon + 1);
+  }
+
+  if (!isOriginHost(host)) {
+    return false;
+  }
+
+  if (port !== null) {
+    if (!/^[1-9][0-9]{0,4}$/.test(port) || Number(port) > 65535) {
+      return false;
+    }
+    if (port === ORIGIN_DEFAULT_PORTS[scheme]) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+/** Whether every field of `content` is one a sign-data document may carry. */
+export function isValidArbitrarySignDocContent(content: ArbitrarySignDocContent): boolean {
+  return (
+    typeof content.chainId === 'string' &&
+    content.chainId.length > 0 &&
+    typeof content.signer === 'string' &&
+    content.signer.length > 0 &&
+    isValidArbitraryData(content.data) &&
+    isValidArbitraryOrigin(content.origin) &&
+    isValidArbitraryPurpose(content.purpose)
+  );
+}
+
+/**
+ * Builds the sign-data document signed by `SignArbitrary` (tm2 `std.SignDataPayload`).
+ *
+ * ADR-036's `sign/MsgSignData` with the connected network's chain id, plus the
+ * `origin` and `purpose` that bind a proof to one service and one use. `data`
+ * is the text itself. Account number, sequence and gas are zero and the fee
+ * carries no coins, so the document is a pure function of `content`.
+ */
+export function makeArbitrarySignDoc(content: ArbitrarySignDocContent): TxSignPayload {
   const message: ArbitraryMessage = {
     type: ARBITRARY_MSG_TYPE,
     value: {
-      signer,
-      data: toBase64(toUtf8(data)),
+      signer: content.signer,
+      data: content.data,
+      origin: content.origin,
+      purpose: content.purpose,
     },
   };
 
   return {
-    chain_id: chainId,
+    chain_id: content.chainId,
     account_number: '0',
     sequence: '0',
     fee: {
@@ -67,16 +162,15 @@ export function makeArbitrarySignDoc(chainId: string, signer: string, data: stri
 
 /**
  * Sorts keys and UTF-8 encodes the JSON for signing. Both tm2 and CosmJS
- * escape `<`, `>` and `&`. tm2 also escapes U+2028 and U+2029.
+ * escape `<`, `>` and `&`; the data rules keep U+2028 and U+2029 out.
  */
 export function getArbitrarySignBytes(doc: TxSignPayload): Uint8Array {
   return stringToUTF8(encodeCharacterSet(sortedJsonStringify(doc)));
 }
 
 /**
- * Reads the chain id, signer and decoded message out of an ADR-036 document.
- * Returns `null` when the document is not a single `sign/MsgSignData` message
- * carrying UTF-8 data.
+ * Reads the values out of a sign-data document. Returns `null` when the
+ * document is not a single `sign/MsgSignData` message whose values are valid.
  */
 export function parseArbitrarySignDoc(doc: unknown): ArbitrarySignDocContent | null {
   if (!isRecord(doc) || typeof doc.chain_id !== 'string' || !Array.isArray(doc.msgs) || doc.msgs.length !== 1) {
@@ -88,30 +182,21 @@ export function parseArbitrarySignDoc(doc: unknown): ArbitrarySignDocContent | n
     return null;
   }
 
-  const { signer, data } = message.value;
-  if (typeof signer !== 'string' || typeof data !== 'string') {
-    return null;
-  }
+  const { signer, data, origin, purpose } = message.value;
+  const content = { chainId: doc.chain_id, signer, data, origin, purpose } as ArbitrarySignDocContent;
 
-  try {
-    return {
-      chainId: doc.chain_id,
-      signer,
-      data: decodeUtf8(fromBase64(data)),
-    };
-  } catch {
-    return null;
-  }
+  return isValidArbitrarySignDocContent(content) ? content : null;
 }
 
 /**
- * Verifies a `SignArbitrary` proof according to ADR-036.
+ * Verifies a `SignArbitrary` proof (tm2 `std.VerifySignDataProof`).
  *
  * The proof is accepted only when the public key derives the signer address,
- * the document is the canonical ADR-036 form (any other field, fee, sequence or
- * extra message makes it fail), and the signature is a valid low-S Secp256k1
- * signature over it. Each field given in `expected` must match as well; pin at
- * least `signer`, `chainId` and a nonce-bearing `data` to prevent replay.
+ * the document is the canonical sign-data form (any other field, fee, sequence
+ * or extra message makes it fail), and the signature is a valid low-S
+ * Secp256k1 signature over it. Each field given in `expected` must match as
+ * well; pin `signer`, `chainId`, `origin`, `purpose` and a nonce-bearing
+ * `data` to prevent replay.
  *
  * Never throws: malformed input resolves to `false`.
  */
@@ -125,11 +210,8 @@ export async function verifyArbitrarySignature(
       return false;
     }
 
-    if (
-      (expected.signer !== undefined && expected.signer !== content.signer) ||
-      (expected.chainId !== undefined && expected.chainId !== content.chainId) ||
-      (expected.data !== undefined && expected.data !== content.data)
-    ) {
+    const keys = ['signer', 'chainId', 'data', 'origin', 'purpose'] as const;
+    if (keys.some((key) => expected[key] !== undefined && expected[key] !== content[key])) {
       return false;
     }
 
@@ -150,8 +232,8 @@ export async function verifyArbitrarySignature(
     }
 
     // The supplied document must serialize to exactly the canonical form, so
-    // no field outside (chainId, signer, data) can ride along unsigned.
-    const signBytes = getArbitrarySignBytes(makeArbitrarySignDoc(content.chainId, content.signer, content.data));
+    // no field outside the content can ride along unsigned.
+    const signBytes = getArbitrarySignBytes(makeArbitrarySignDoc(content));
     if (!equalBytes(getArbitrarySignBytes(proof.signed), signBytes)) {
       return false;
     }
@@ -166,12 +248,6 @@ function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
   return a.length === b.length && a.every((byte, index) => byte === b[index]);
 }
 
-// Strict, and keeps a leading U+FEFF: `fromUtf8` would strip it while
-// `toUtf8` encodes it, so a BOM-prefixed message could never be rebuilt.
-function decodeUtf8(bytes: Uint8Array): string {
-  return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
-}
-
 function isLowS(signature: Uint8Array): boolean {
   const s = signature.slice(32);
   const value = BigInt('0x' + Array.from(s, (byte) => byte.toString(16).padStart(2, '0')).join(''));
@@ -180,4 +256,53 @@ function isLowS(signature: Uint8Array): boolean {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
+}
+
+function isIpv4(host: string): boolean {
+  const parts = host.split('.');
+  return parts.length === 4 && parts.every((part) => /^(0|[1-9][0-9]{0,2})$/.test(part) && Number(part) <= 255);
+}
+
+// A bracketed IPv6 address in its shortest form, as `URL` serializes it.
+// ::ffff:0:0/96, which tm2 refuses. Expects the shortest form.
+function isIpv4MappedIpv6(address: string): boolean {
+  const [head, tail] = address.split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail ? tail.split(':') : [];
+  const groups = tail === undefined ? left : [...left, ...Array(8 - left.length - right.length).fill('0'), ...right];
+  return groups.slice(0, 5).every((group) => group === '0') && groups[5] === 'ffff';
+}
+
+function isIpv6(bracketed: string): boolean {
+  if (!bracketed.startsWith('[') || !bracketed.endsWith(']') || !/^[0-9a-f:]+$/.test(bracketed.slice(1, -1))) {
+    return false;
+  }
+  try {
+    return new URL(`http://${bracketed}`).hostname === bracketed && !isIpv4MappedIpv6(bracketed.slice(1, -1));
+  } catch {
+    return false;
+  }
+}
+
+function isOriginHost(host: string): boolean {
+  if (host.startsWith('[')) {
+    return isIpv6(host);
+  }
+
+  const labels = host.split('.');
+  const validLabels = labels.every(
+    (label) =>
+      label.length > 0 &&
+      label.length <= 63 &&
+      /^[a-z0-9-]+$/.test(label) &&
+      !label.startsWith('-') &&
+      !label.endsWith('-')
+  );
+  if (!validLabels) {
+    return false;
+  }
+
+  // A browser reads a name whose last label is a number, in decimal or 0x hex,
+  // as an IPv4 address; only its dotted-decimal form is accepted.
+  return /^([0-9]+|0x[0-9a-f]*)$/.test(labels[labels.length - 1]) ? isIpv4(host) : true;
 }
