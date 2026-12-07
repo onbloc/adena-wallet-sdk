@@ -12,12 +12,15 @@ export type SignArbitraryParams = {
    * the JSON boundary to the extension
    */
   data: string;
+  /** Use of the proof; the extension binds the page's origin itself */
+  purpose: string;
 };
 
 export type SignArbitraryResponse = AdenaResponse<SignArbitraryResponseType, SignedArbitraryData>;
 
 /**
- * Signs `data` as an ADR-036 document bound to the connected network's chain
- * id. Absent on extensions that predate the feature.
+ * Signs `data` as a gno sign-data document bound to the connected network's
+ * chain id, the page's origin and `purpose`. Absent on extensions that
+ * predate the feature.
  */
 export type AdenaSignArbitrary = (params: SignArbitraryParams) => Promise<SignArbitraryResponse>;

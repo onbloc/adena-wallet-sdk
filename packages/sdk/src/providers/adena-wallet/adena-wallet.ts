@@ -1,4 +1,4 @@
-import { makeResponseMessage } from '../../core';
+import { makeResponseMessage, readArbitrarySignDoc, withMessage } from '../../core';
 import { WalletProvider } from '../../core/providers';
 import { AccountInfo, NetworkInfo, WalletResponseFailureType, WalletResponseSuccessType } from '../../core/types';
 import {
@@ -115,12 +115,41 @@ export class AdenaWalletProvider implements WalletProvider {
   async signArbitrary(options: SignArbitraryOptions): Promise<SignArbitraryResponse> {
     const adena = this.getAdena();
     if (!adena.SignArbitrary) {
-      return makeResponseMessage(WalletResponseFailureType.UNSUPPORTED_TYPE);
+      return withMessage(
+        makeResponseMessage(WalletResponseFailureType.UNSUPPORTED_TYPE),
+        'This Adena version does not support SignArbitrary. Please update Adena.'
+      );
     }
 
-    const response = await adena.SignArbitrary({ signer: options.signer, data: options.data });
+    const response = await adena.SignArbitrary({
+      signer: options.signer,
+      data: options.data,
+      purpose: options.purpose,
+    });
 
-    return mapResponseByAdenaResponse(response, response.data);
+    // An extension that predates the sign-data format ignores `purpose` and
+    // signs the legacy {signer, data} document, which no verifier accepts.
+    if (isSuccessType(response.type)) {
+      const { content, error } = readArbitrarySignDoc(response.data?.signed);
+      const mismatch = content
+        ? (['signer', 'data', 'purpose'] as const).find((key) => content[key] !== options[key])
+        : undefined;
+      if (!content || mismatch) {
+        return withMessage(
+          makeResponseMessage(WalletResponseFailureType.UNSUPPORTED_TYPE),
+          content
+            ? `Adena returned a proof whose ${mismatch} differs from the request.`
+            : `This Adena version does not sign the gno sign-data format. Please update Adena. (${error})`
+        );
+      }
+    }
+
+    // The extension names the reason of a refusal in `data.error`.
+    const reason = (response.data as { error?: unknown } | undefined)?.error;
+    return withMessage(
+      mapResponseByAdenaResponse(response, response.data),
+      isSuccessType(response.type) || typeof reason !== 'string' ? null : reason
+    );
   }
 
   async createMultisigAccount(options: CreateMultisigAccountOptions): Promise<CreateMultisigAccountResponse> {

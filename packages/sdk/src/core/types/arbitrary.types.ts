@@ -1,7 +1,7 @@
 import { TxSignPayload } from '@gnolang/tm2-js-client';
 
 /**
- * ADR-036 message type for off-chain data. tm2 registers nothing under the
+ * ADR-036 message type for off-chain data, used by the gno sign-data document. tm2 registers nothing under the
  * `sign` prefix, so a node cannot decode a transaction carrying it, which is
  * what keeps a signed document from ever being broadcast.
  */
@@ -18,8 +18,12 @@ export interface ArbitraryMessage {
   type: typeof ARBITRARY_MSG_TYPE;
   value: {
     signer: string;
-    /** Base64 of the UTF-8 encoded message */
+    /** The text the user read and signed */
     data: string;
+    /** Service the proof is for, as `scheme://host[:port]` */
+    origin: string;
+    /** Use of the proof, as the service names it */
+    purpose: string;
   };
 }
 

@@ -42,9 +42,15 @@ import {
   SwitchNetworkOptions,
   SwitchNetworkResponse,
 } from '../../core/types/methods';
-import { getArbitrarySignBytes, makeArbitrarySignDoc } from '../../core/utils/arbitrary.utils';
+import {
+  getArbitraryDataError,
+  getArbitraryOriginError,
+  getArbitraryPurposeError,
+  getArbitrarySignBytes,
+  makeArbitrarySignDoc,
+} from '../../core/utils/arbitrary.utils';
 import { encodeTransaction } from '../../core/utils/encode.utils';
-import { makeResponseMessage } from '../../core/utils/message.utils';
+import { makeResponseMessage, withMessage } from '../../core/utils/message.utils';
 import { normalizeRpcUrl, validateNetworkInput } from '../../core/utils/network.utils';
 import { GetSocialUserProfileResponse } from '../../core/types/methods/get-social-user-profile.types';
 
@@ -215,7 +221,10 @@ export class GnoWalletProvider implements TM2WalletProvider {
       return makeResponseMessage(WalletResponseSuccessType.SIGN_SUCCESS, { encodedTransaction });
     } catch (e) {
       console.error(e);
-      return makeResponseMessage(WalletResponseFailureType.SIGN_FAILED);
+      return withMessage(
+        makeResponseMessage(WalletResponseFailureType.SIGN_FAILED),
+        `signing failed: ${e instanceof Error ? e.message : String(e)}`
+      );
     }
   }
 
@@ -246,20 +255,30 @@ export class GnoWalletProvider implements TM2WalletProvider {
       return makeResponseMessage(WalletResponseFailureType.NOT_CONNECTED);
     }
 
-    const { signer, data } = options;
+    const { signer, data, purpose } = options;
+    // The key lives in this page, so the page is the requester whose origin the proof binds.
+    const origin = globalThis.location?.origin;
     // Same limits as the Adena extension, so a dApp behaves alike on both providers
-    if (
-      typeof signer !== 'string' ||
-      typeof data !== 'string' ||
-      data.length === 0 ||
-      new TextEncoder().encode(data).length > MAX_ARBITRARY_MESSAGE_BYTES
-    ) {
-      return makeResponseMessage(WalletResponseFailureType.INVALID_FORMAT);
+    const invalid =
+      (typeof signer !== 'string' || signer.length === 0 ? 'signer must be an address' : null) ??
+      getArbitraryDataError(data) ??
+      (new TextEncoder().encode(data).length > MAX_ARBITRARY_MESSAGE_BYTES
+        ? `data is over ${MAX_ARBITRARY_MESSAGE_BYTES} UTF-8 bytes`
+        : null) ??
+      getArbitraryPurposeError(purpose) ??
+      (origin === undefined
+        ? 'there is no page origin to bind the proof to: GnoWalletProvider signs arbitrary data only in a browser'
+        : getArbitraryOriginError(origin));
+    if (invalid || origin === undefined) {
+      return withMessage(makeResponseMessage(WalletResponseFailureType.INVALID_FORMAT), invalid);
     }
 
     const address = await this.wallet!.getAddress();
     if (address !== signer) {
-      return makeResponseMessage(WalletResponseFailureType.ACCOUNT_MISMATCH);
+      return withMessage(
+        makeResponseMessage(WalletResponseFailureType.ACCOUNT_MISMATCH),
+        `signer ${signer} is not the wallet address ${address}`
+      );
     }
 
     try {
@@ -269,10 +288,13 @@ export class GnoWalletProvider implements TM2WalletProvider {
           .getStatus()
           .then((response) => response.node_info.network));
       if (!chainId) {
-        return makeResponseMessage(WalletResponseFailureType.NOT_INITIALIZED_NETWORK);
+        return withMessage(
+          makeResponseMessage(WalletResponseFailureType.NOT_INITIALIZED_NETWORK),
+          'no chain id to bind the proof to: connect to a network first'
+        );
       }
 
-      const signed = makeArbitrarySignDoc(chainId, signer, data);
+      const signed = makeArbitrarySignDoc({ chainId, signer, data, origin, purpose });
       const walletSigner = this.wallet!.getSigner();
       const signature = await walletSigner.signData(getArbitrarySignBytes(signed));
       const publicKey = Secp256k1.compressPubkey(await walletSigner.getPublicKey());
@@ -289,7 +311,10 @@ export class GnoWalletProvider implements TM2WalletProvider {
       });
     } catch (e) {
       console.error(e);
-      return makeResponseMessage(WalletResponseFailureType.SIGN_FAILED);
+      return withMessage(
+        makeResponseMessage(WalletResponseFailureType.SIGN_FAILED),
+        `signing failed: ${e instanceof Error ? e.message : String(e)}`
+      );
     }
   }
 
