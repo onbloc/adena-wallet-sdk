@@ -70,6 +70,22 @@ describe('AdenaWalletProvider.signArbitrary', () => {
     expect(response.status).toBe(WalletResponseStatus.FAILURE);
   });
 
+  it('surfaces the reason the extension gives in data.error as the message', async () => {
+    const failure = makeResponseMessage(WalletResponseFailureType.INVALID_FORMAT, {
+      error: 'purpose is required (e.g. "auth/SignIn")',
+    });
+    installAdena({ SignArbitrary: jest.fn().mockResolvedValue(failure) });
+
+    const response = await new AdenaWalletProvider().signArbitrary({
+      signer: SIGNER,
+      data: 'hello',
+      purpose: 'auth/SignIn',
+    });
+
+    expect(response.type).toBe(WalletResponseFailureType.INVALID_FORMAT);
+    expect(response.message).toBe('purpose is required (e.g. "auth/SignIn")');
+  });
+
   it('answers UNSUPPORTED_TYPE when the extension predates SignArbitrary', async () => {
     installAdena({});
 
@@ -80,11 +96,13 @@ describe('AdenaWalletProvider.signArbitrary', () => {
     });
 
     expect(response.type).toBe(WalletResponseFailureType.UNSUPPORTED_TYPE);
+    expect(response.message).toBe('This Adena version does not support SignArbitrary. Please update Adena.');
   });
 
   it.each([
     [
       'a legacy {signer, data} document',
+      'does not sign the gno sign-data format. Please update Adena. (the proof is in the earlier SignArbitrary format',
       {
         chain_id: 'gnoland-1',
         account_number: '0',
@@ -96,6 +114,7 @@ describe('AdenaWalletProvider.signArbitrary', () => {
     ],
     [
       'a document for another purpose',
+      'Adena returned a proof whose purpose differs from the request.',
       makeArbitrarySignDoc({
         chainId: 'gnoland-1',
         signer: SIGNER,
@@ -104,7 +123,7 @@ describe('AdenaWalletProvider.signArbitrary', () => {
         purpose: 'auth/Other',
       }),
     ],
-  ])('answers UNSUPPORTED_TYPE when the extension returns %s', async (_, signed) => {
+  ])('answers UNSUPPORTED_TYPE when the extension returns %s', async (_, reason, signed) => {
     installAdena({
       SignArbitrary: jest.fn().mockResolvedValue({
         code: 0,
@@ -123,5 +142,6 @@ describe('AdenaWalletProvider.signArbitrary', () => {
 
     expect(response.type).toBe(WalletResponseFailureType.UNSUPPORTED_TYPE);
     expect(response.status).toBe(WalletResponseStatus.FAILURE);
+    expect(response.message).toContain(reason);
   });
 });

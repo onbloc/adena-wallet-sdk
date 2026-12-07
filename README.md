@@ -496,6 +496,7 @@ const tx = TransactionBuilder.create()
 Verify a `signArbitrary` proof anywhere — in the browser or on a server — without a wallet or network access.
 
 - `verifyArbitrarySignature(proof, expected?)`: Resolves `true` only when the public key derives the signer address, the document is the canonical sign-data form, and the signature is a valid low-S Secp256k1 signature over it. Any field in `expected` (`signer`, `chainId`, `data`, `origin`, `purpose`) must match too. Proofs in the earlier `{ signer, data }` format are refused. Never throws; malformed input resolves to `false`.
+- `checkArbitrarySignature(proof, expected?)`: Same checks, resolving `{ valid: true, content }` or `{ valid: false, error }` with the reason (e.g. `origin is "https://a.example", expected "https://b.example"`, or that the proof is in the earlier `{ signer, data }` format).
 - `parseArbitrarySignDoc(doc)`: Returns `{ chainId, signer, data, origin, purpose }`, or `null` if the document is not a single valid `sign/MsgSignData` message.
 - `makeArbitrarySignDoc({ chainId, signer, data, origin, purpose })`: Builds the document that is signed.
 - `getArbitrarySignBytes(doc)`: Serializes a document into the signed bytes (sorted JSON, byte-identical to `@cosmjs/amino`'s `serializeSignDoc`).

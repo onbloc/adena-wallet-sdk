@@ -69,15 +69,22 @@ describe('GnoWalletProvider.signArbitrary', () => {
     });
 
     expect(response.type).toBe(WalletResponseFailureType.ACCOUNT_MISMATCH);
+    expect(response.message).toBe(
+      `signer g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf6 is not the wallet address ${SIGNER}`
+    );
   });
 
   it.each([
-    ['an empty message', { data: '' }],
-    ['a message over the size limit', { data: 'x'.repeat(MAX_ARBITRARY_MESSAGE_BYTES + 1) }],
-    ['a message with a carriage return', { data: 'a\r\nb' }],
-    ['a missing purpose', { purpose: undefined }],
-    ['a purpose with a space', { purpose: 'sign in' }],
-  ])('refuses %s', async (_, override) => {
+    ['an empty message', { data: '' }, 'data must not be empty'],
+    [
+      'a message over the size limit',
+      { data: 'x'.repeat(MAX_ARBITRARY_MESSAGE_BYTES + 1) },
+      `data is over ${MAX_ARBITRARY_MESSAGE_BYTES} UTF-8 bytes`,
+    ],
+    ['a message with a carriage return', { data: 'a\r\nb' }, 'data holds U+000D at index 1'],
+    ['a missing purpose', { purpose: undefined }, 'purpose is required'],
+    ['a purpose with a space', { purpose: 'sign in' }, 'purpose "sign in"'],
+  ])('refuses %s, naming the reason', async (_, override, reason) => {
     const response = await provider.signArbitrary({
       signer: SIGNER,
       data: 'hello',
@@ -86,17 +93,19 @@ describe('GnoWalletProvider.signArbitrary', () => {
     } as never);
 
     expect(response.type).toBe(WalletResponseFailureType.INVALID_FORMAT);
+    expect(response.message).toContain(reason);
   });
 
   it.each([
-    ['outside a browser', undefined],
-    ['from an opaque origin', 'null'],
-  ])('refuses %s, where no origin can be bound', async (_, origin) => {
+    ['outside a browser', undefined, 'only in a browser'],
+    ['from an opaque origin', 'null', 'the page has no origin'],
+  ])('refuses %s, where no origin can be bound', async (_, origin, reason) => {
     setOrigin(origin);
 
     const response = await provider.signArbitrary({ signer: SIGNER, data: 'hello', purpose: PURPOSE });
 
     expect(response.type).toBe(WalletResponseFailureType.INVALID_FORMAT);
+    expect(response.message).toContain(reason);
   });
 
   it('refuses when no wallet is connected', async () => {

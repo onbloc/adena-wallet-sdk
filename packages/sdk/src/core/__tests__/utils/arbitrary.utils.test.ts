@@ -5,7 +5,10 @@ import { Secp256k1PubKeyType, TxSignPayload, Wallet } from '@gnolang/tm2-js-clie
 import { ARBITRARY_MSG_TYPE, SignedArbitraryData } from '../../types';
 import {
   ArbitrarySignDocContent,
+  checkArbitrarySignature,
+  getArbitraryOriginError,
   getArbitrarySignBytes,
+  readArbitrarySignDoc,
   isValidArbitraryData,
   isValidArbitraryOrigin,
   isValidArbitraryPurpose,
@@ -358,5 +361,92 @@ describe('verifyArbitrarySignature', () => {
         signature: { ...proof.signature, pubKey: { ...proof.signature.pubKey, value: toBase64(new Uint8Array(3)) } },
       })
     ).resolves.toBe(false);
+  });
+});
+
+describe('checkArbitrarySignature', () => {
+  it('returns the verified content', async () => {
+    const proof = await sign(MNEMONIC, CHAIN_ID, SIGNER, 'hello');
+
+    await expect(checkArbitrarySignature(proof, content('hello'))).resolves.toEqual({
+      valid: true,
+      content: content('hello'),
+    });
+  });
+
+  it.each([
+    ['origin', { origin: 'https://evil.example' }, 'origin is "https://gno.land", expected "https://evil.example"'],
+    ['purpose', { purpose: 'auth/Other' }, 'purpose is "auth/SignIn", expected "auth/Other"'],
+    ['chain id', { chainId: 'test13' }, 'chainId is "gnoland-1", expected "test13"'],
+  ])('names a mismatched %s', async (_, expected, error) => {
+    const proof = await sign(MNEMONIC, CHAIN_ID, SIGNER, 'hello');
+
+    await expect(checkArbitrarySignature(proof, expected)).resolves.toEqual({ valid: false, error });
+  });
+
+  it('names the earlier {signer, data} format', async () => {
+    const proof = await sign(MNEMONIC, CHAIN_ID, SIGNER, 'hello');
+    const legacy = {
+      ...proof,
+      signed: { ...proof.signed, msgs: [{ type: ARBITRARY_MSG_TYPE, value: { signer: SIGNER, data: 'aGVsbG8=' } }] },
+    } as SignedArbitraryData;
+
+    const result = await checkArbitrarySignature(legacy);
+    expect(result.valid).toBe(false);
+    expect(!result.valid && result.error).toContain('earlier SignArbitrary format');
+  });
+
+  it.each([
+    ['a key of another signer', async () => sign(OTHER_MNEMONIC, CHAIN_ID, SIGNER, 'hello'), 'not to the signer'],
+    [
+      'a high-S signature',
+      async () => {
+        const proof = await sign(MNEMONIC, CHAIN_ID, SIGNER, 'hello');
+        return { ...proof, signature: { ...proof.signature, signature: toHighS(proof.signature.signature) } };
+      },
+      'not in low-S form',
+    ],
+    [
+      'a document altered after signing',
+      async () => ({
+        ...(await sign(MNEMONIC, CHAIN_ID, SIGNER, 'hello')),
+        signed: makeArbitrarySignDoc(content('hellp')),
+      }),
+      'does not match the document',
+    ],
+    [
+      'a non-canonical document',
+      async () => {
+        const proof = await sign(MNEMONIC, CHAIN_ID, SIGNER, 'hello');
+        return { ...proof, signed: { ...proof.signed, sequence: '7' } };
+      },
+      'not the canonical sign-data document',
+    ],
+  ])('names %s', async (_, makeProof, error) => {
+    const result = await checkArbitrarySignature(await makeProof());
+
+    expect(result.valid).toBe(false);
+    expect(!result.valid && result.error).toContain(error);
+  });
+
+  it('resolves to a reason instead of throwing on malformed input', async () => {
+    await expect(checkArbitrarySignature({} as SignedArbitraryData)).resolves.toEqual({
+      valid: false,
+      error: 'signed is not a sign-data document object',
+    });
+  });
+});
+
+describe('validation reasons', () => {
+  it('names the rejected origin and the rule', () => {
+    expect(getArbitraryOriginError('https://gno.land:443')).toBe(
+      'origin "https://gno.land:443" is not scheme://host[:port]: the scheme\'s default port is left out'
+    );
+  });
+
+  it('names an invalid value in a document', () => {
+    expect(readArbitrarySignDoc(makeArbitrarySignDoc({ ...content('a'), data: 'a\tb' })).error).toContain(
+      'data holds U+0009 at index 1'
+    );
   });
 });
