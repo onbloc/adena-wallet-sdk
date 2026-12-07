@@ -1,4 +1,5 @@
 import { serializeSignDoc, StdSignDoc } from '@cosmjs/amino';
+import { Secp256k1 } from '@cosmjs/crypto';
 import { fromBase64, fromUtf8, toBase64 } from '@cosmjs/encoding';
 import { Secp256k1PubKeyType, TxSignPayload, Wallet } from '@gnolang/tm2-js-client';
 
@@ -427,6 +428,24 @@ describe('checkArbitrarySignature', () => {
 
     expect(result.valid).toBe(false);
     expect(!result.valid && result.error).toContain(error);
+  });
+
+  // tm2 takes only the 33-byte compressed key: a proof it refuses must not pass here.
+  it.each([
+    ['an uncompressed key', (key: Uint8Array) => Secp256k1.uncompressPubkey(key), 'the public key is 65 bytes'],
+    ['a truncated key', (key: Uint8Array) => key.slice(0, 30), 'the public key is 30 bytes'],
+  ])('refuses %s', async (_, transform, error) => {
+    const proof = await sign(MNEMONIC, CHAIN_ID, SIGNER, 'hello');
+    const key = transform(fromBase64(proof.signature.pubKey.value));
+    const altered = {
+      ...proof,
+      signature: { ...proof.signature, pubKey: { ...proof.signature.pubKey, value: toBase64(key) } },
+    };
+
+    const result = await checkArbitrarySignature(altered);
+    expect(result.valid).toBe(false);
+    expect(!result.valid && result.error).toContain(error);
+    await expect(verifyArbitrarySignature(altered)).resolves.toBe(false);
   });
 
   it('resolves to a reason instead of throwing on malformed input', async () => {

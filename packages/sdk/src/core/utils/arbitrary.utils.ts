@@ -16,6 +16,7 @@ import { ARBITRARY_MSG_TYPE, ArbitraryMessage, SignedArbitraryData } from '../ty
 const SECP256K1_HALF_ORDER = BigInt('0x7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0');
 
 const SECP256K1_SIGNATURE_LENGTH = 64;
+const SECP256K1_COMPRESSED_PUBKEY_LENGTH = 33;
 
 // BIP-173 length limit. Passed explicitly: `fromBech32` defaults to `Infinity`,
 // which the bundled `@scure/base` rejects as a non-integer.
@@ -299,11 +300,17 @@ export async function checkArbitrarySignature(
       return refuse(`the public key type is ${JSON.stringify(pubKey?.typeUrl)}, not ${Secp256k1PubKeyType}`);
     }
 
+    // tm2 takes only the 33-byte compressed key, so an uncompressed one is refused rather than compressed here.
     let publicKey: Uint8Array;
     try {
-      publicKey = Secp256k1.compressPubkey(fromBase64(pubKey.value));
+      publicKey = fromBase64(pubKey.value);
     } catch {
-      return refuse('the public key is not a base64 Secp256k1 key');
+      return refuse('the public key is not base64');
+    }
+    if (publicKey.length !== SECP256K1_COMPRESSED_PUBKEY_LENGTH) {
+      return refuse(
+        `the public key is ${publicKey.length} bytes, not a ${SECP256K1_COMPRESSED_PUBKEY_LENGTH}-byte compressed Secp256k1 key`
+      );
     }
 
     const prefix = fromBech32(content.signer, BECH32_MAX_LENGTH).prefix;
