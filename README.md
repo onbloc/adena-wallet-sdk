@@ -1,5 +1,8 @@
 # Adena Wallet SDK
 
+> [!IMPORTANT]
+> **This repository has moved.** `@adena-wallet/sdk` is now developed in the [onbloc/adena-wallet](https://github.com/onbloc/adena-wallet) monorepo at [`packages/sdk`](https://github.com/onbloc/adena-wallet/tree/main/packages/sdk). See its [README](https://github.com/onbloc/adena-wallet/blob/main/packages/sdk/README.md) for the current documentation, and open issues and pull requests in [onbloc/adena-wallet](https://github.com/onbloc/adena-wallet). The npm package name does not change. This repository keeps the SDK's earlier history and will be archived.
+
 The Adena Wallet SDK is a TypeScript-based library designed to interact with the Adena Wallet and TM2 Wallet.
 
 This SDK provides various functionalities, including transaction signing, arbitrary message signing (gno sign-data / ADR-036), wallet connection, network switching, etc.
